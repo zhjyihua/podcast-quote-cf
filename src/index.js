@@ -12,7 +12,7 @@
 // No secrets, no storage: transcription and rendering happen in the browser.
 
 const MAX_AUDIO_BYTES = 400 * 1024 * 1024; // 400 MB hard cap per audio file
-const MAX_TEXT_BYTES = 8 * 1024 * 1024; // cap for HTML/RSS fetches
+const MAX_TEXT_BYTES = 16 * 1024 * 1024; // cap for HTML/RSS fetches
 const RESOLVE_TIMEOUT_MS = 20000;
 const AUDIO_TIMEOUT_MS = 60000;
 const MOBILE_UA =
@@ -199,7 +199,7 @@ function parseRss(xml) {
   return { podcastName, coverUrl, episodes: items };
 }
 function looksLikeRss(text, contentType) {
-  return /xml|rss|atom/i.test(contentType || '') || /^\s*(<\?xml|<rss|<feed)/i.test(text || '');
+  return /xml|rss|atom/i.test(contentType || '') || /^\s*(<\?xml|<rss|<feed)/i.test(text || '') || /<rss[\s>]/i.test((text || '').slice(0, 4000));
 }
 
 // ---------- Xiaoyuzhou ----------
@@ -386,11 +386,14 @@ async function handleResolve(req, url) {
         const { text } = await fetchTextLimited(u.toString(), XYZ_HEADERS);
         return json(parseXiaoyuzhou(text, u.toString()));
       } catch (e) {
-        // Datacenter IPs sometimes get 403 from Xiaoyuzhou's WAF; retry once
-        // via the mobile host with a desktop UA before giving up.
         if (e && e.code === 'upstream_error') {
-          const mUrl = u.toString().replace('://www.xiaoyuzhoufm.com', '://m.xiaoyuzhoufm.com').replace('://xiaoyuzhoufm.com', '://m.xiaoyuzhoufm.com');
-          const { text } = await fetchTextLimited(mUrl, { ...XYZ_HEADERS, 'User-Agent': DESKTOP_UA });
+          // Xiaoyuzhou's WAF 403s datacenter IPs. Fall back to the public
+          // r.jina.ai reader proxy, which fetches the page from its own
+          // network and returns raw HTML (audio CDN URL included).
+          const { text } = await fetchTextLimited(`https://r.jina.ai/${u.toString()}`, {
+            'User-Agent': DESKTOP_UA,
+            'x-respond-with': 'html',
+          });
           return json(parseXiaoyuzhou(text, u.toString()));
         }
         throw e;

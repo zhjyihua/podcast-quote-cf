@@ -1,0 +1,12 @@
+name = "podcast-quote-tool"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# Static frontend served by Workers Assets; /api/* always hits the Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# No secrets required. The Worker only resolves public podcast links and
+# proxies public audio with SSRF / rate-limit / size guards.

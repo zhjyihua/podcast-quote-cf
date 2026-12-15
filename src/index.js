@@ -372,8 +372,29 @@ async function handleResolve(req, url) {
     const host = u.hostname.toLowerCase();
     // Xiaoyuzhou (incl. xyzfm.link short links after redirect resolution below)
     if (host === 'www.xiaoyuzhoufm.com' || host === 'xiaoyuzhoufm.com') {
-      const { text } = await fetchTextLimited(u.toString(), { 'User-Agent': MOBILE_UA, 'Accept-Language': 'zh-CN,zh;q=0.9' });
-      return json(parseXiaoyuzhou(text, u.toString()));
+      const XYZ_HEADERS = {
+        'User-Agent': MOBILE_UA,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        Referer: 'https://www.xiaoyuzhoufm.com/',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'same-origin',
+        'Upgrade-Insecure-Requests': '1',
+      };
+      try {
+        const { text } = await fetchTextLimited(u.toString(), XYZ_HEADERS);
+        return json(parseXiaoyuzhou(text, u.toString()));
+      } catch (e) {
+        // Datacenter IPs sometimes get 403 from Xiaoyuzhou's WAF; retry once
+        // via the mobile host with a desktop UA before giving up.
+        if (e && e.code === 'upstream_error') {
+          const mUrl = u.toString().replace('://www.xiaoyuzhoufm.com', '://m.xiaoyuzhoufm.com').replace('://xiaoyuzhoufm.com', '://m.xiaoyuzhoufm.com');
+          const { text } = await fetchTextLimited(mUrl, { ...XYZ_HEADERS, 'User-Agent': DESKTOP_UA });
+          return json(parseXiaoyuzhou(text, u.toString()));
+        }
+        throw e;
+      }
     }
     if (host === 'xyzfm.link') {
       const { text, finalUrl } = await fetchTextLimited(u.toString(), { 'User-Agent': MOBILE_UA, 'Accept-Language': 'zh-CN,zh;q=0.9' });

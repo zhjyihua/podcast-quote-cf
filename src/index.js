@@ -387,14 +387,27 @@ async function handleResolve(req, url) {
         return json(parseXiaoyuzhou(text, u.toString()));
       } catch (e) {
         if (e && e.code === 'upstream_error') {
-          // Xiaoyuzhou's WAF 403s datacenter IPs. Fall back to the public
-          // r.jina.ai reader proxy, which fetches the page from its own
-          // network and returns raw HTML (audio CDN URL included).
-          const { text } = await fetchTextLimited(`https://r.jina.ai/${u.toString()}`, {
-            'User-Agent': DESKTOP_UA,
-            'x-respond-with': 'html',
-          });
-          return json(parseXiaoyuzhou(text, u.toString()));
+          // Xiaoyuzhou's WAF 403s datacenter IPs. Fall back to public fetch
+          // proxies that retrieve the page from their own network:
+          // AllOrigins first (returns raw HTML incl. __NEXT_DATA__), then
+          // the r.jina.ai reader (rate-limited but a useful second chance).
+          const proxies = [
+            `https://api.allorigins.win/raw?url=${encodeURIComponent(u.toString())}`,
+            `https://r.jina.ai/${u.toString()}`,
+          ];
+          let lastErr = e;
+          for (const p of proxies) {
+            try {
+              const headers = p.includes('r.jina.ai')
+                ? { 'User-Agent': DESKTOP_UA, 'x-respond-with': 'html' }
+                : { 'User-Agent': DESKTOP_UA };
+              const { text } = await fetchTextLimited(p, headers);
+              return json(parseXiaoyuzhou(text, u.toString()));
+            } catch (pe) {
+              lastErr = pe;
+            }
+          }
+          throw lastErr;
         }
         throw e;
       }

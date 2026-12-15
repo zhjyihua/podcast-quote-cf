@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>播客金句短视频工具</title>
+<meta name="description" content="粘贴播客链接，自动转写、提取金句，导出 9:16 竖屏短视频与字幕。不会代码，也能做产品。">
+<style>
+:root{--bg:#0f1220;--card:#1a1e33;--card2:#232842;--text:#f2f3fa;--muted:#a7abc4;--accent:#ffb020;--accent2:#ff5c7a;--ok:#2fd08c;--line:#2e3352;--radius:14px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+header{text-align:center;padding:18px 0 6px}
+header h1{font-size:26px;margin:0 0 6px}
+header p{color:var(--muted);margin:0;font-size:14px}
+.steps{display:flex;gap:8px;margin:18px 0 14px}
+.stepbtn{flex:1;padding:10px 4px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:15px;font-weight:600;cursor:pointer}
+.stepbtn.active{background:var(--accent);color:#1a1400;border-color:var(--accent)}
+.stepbtn.done{color:var(--ok);border-color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:12px 0}
+.card h2{font-size:18px;margin:0 0 10px}
+.card h3{font-size:15px;margin:14px 0 8px}
+.muted{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tab{flex:1;padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font-size:14px;font-weight:600;cursor:pointer}
+.tab.active{color:#1a1400;background:var(--accent);border-color:var(--accent)}
+.tab .rec{display:block;font-size:11px;font-weight:400}
+input[type=text],input[type=url],input[type=number],textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#12152a;color:var(--text);font-size:15px;margin:6px 0}
+textarea{min-height:120px;resize:vertical}
+input[type=number]{width:96px}
+.btn{display:inline-block;padding:12px 18px;border-radius:10px;border:none;background:var(--accent);color:#1a1400;font-size:15px;font-weight:700;cursor:pointer;margin:6px 6px 6px 0}
+.btn.secondary{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+.btn.danger{background:var(--accent2);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.small{padding:8px 12px;font-size:13px}
+.progresswrap{display:none;margin:12px 0}
+.progressbar{height:12px;background:#12152a;border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+.progressfill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
+.progresstext{font-size:13px;color:var(--muted);margin-top:6px}
+.epcard{display:flex;gap:12px;align-items:flex-start}
+.epcard img{width:76px;height:76px;border-radius:10px;object-fit:cover;background:#12152a}
+.epitem{display:flex;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--card2);cursor:pointer;align-items:flex-start}
+.epitem img{width:52px;height:52px;border-radius:8px;object-fit:cover;background:#12152a}
+.seg{display:flex;gap:8px;margin:8px 0;align-items:flex-start}
+.seg .time{flex:0 0 92px;font-size:12px;color:var(--muted);padding-top:12px}
+.seg textarea{min-height:44px;margin:0}
+.quote{border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:12px 0;background:var(--card2)}
+.quote.selected{border-color:var(--accent)}
+.quotehead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.score{background:var(--accent);color:#1a1400;font-weight:800;border-radius:999px;padding:2px 10px;font-size:13px}
+.backup{background:#3a3f63;color:#cfd3ee;border-radius:999px;padding:2px 10px;font-size:12px}
+.chip{display:inline-block;background:#12152a;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--muted);margin:3px 4px 0 0}
+.qrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.qrow label{font-size:13px;color:var(--muted)}
+canvas#preview{width:100%;max-width:360px;aspect-ratio:9/16;display:block;margin:0 auto;border-radius:12px;background:#000}
+.bgswatches{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.swatch{width:44px;height:64px;border-radius:8px;border:2px solid transparent;cursor:pointer}
+.swatch.active{border-color:#fff}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:#000c;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;display:none;z-index:50;max-width:92vw;text-align:center}
+.banner{background:#2a2410;border:1px solid var(--accent);border-radius:10px;padding:12px;margin:12px 0;font-size:14px}
+.err{background:#33131d;border:1px solid var(--accent2);border-radius:10px;padding:12px;margin:12px 0;font-size:14px;display:none}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 0 8px}
+.hidden{display:none!important}
+audio{width:100%;margin:8px 0}
+details{margin:10px 0}
+summary{cursor:pointer;color:var(--accent);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>播客金句短视频工具</h1>
+<p>粘贴播客链接 → 自动转写 → 提取金句 → 导出竖屏短视频</p>
+</header>
+
+<div class="steps">
+<button class="stepbtn active" id="stepbtn1" onclick="showStep(1)">1 导入</button>
+<button class="stepbtn" id="stepbtn2" onclick="showStep(2)">2 选金句</button>
+<button class="stepbtn" id="stepbtn3" onclick="showStep(3)">3 导出</button>
+</div>
+
+<div class="banner hidden" id="restoreBanner"></div>
+<div class="err" id="globalErr"></div>
+
+<!-- STEP 1 -->
+<section id="step1">
+<div class="card">
+<h2>导入播客</h2>
+<div class="tabs">
+<button class="tab active" id="tabLink" onclick="switchTab('link')">粘贴链接<span class="rec">推荐</span></button>
+<button class="tab" id="tabUpload" onclick="switchTab('upload')">上传音频</button>
+<button class="tab" id="tabText" onclick="switchTab('text')">粘贴逐字稿</button>
+</div>
+
+<div id="paneLink">
+<p class="muted">支持：小宇宙单集链接、Apple Podcasts 单集/主页、播客 RSS 链接、mp3/m4a/wav 音频直链。</p>
+<input type="url" id="linkInput" placeholder="例如 https://www.xiaoyuzhoufm.com/episode/…">
+<button class="btn" id="resolveBtn" onclick="resolveLink()">解析链接</button>
+<div id="resolveResult"></div>
+<div id="episodeList"></div>
+<div id="episodeCard" class="hidden"></div>
+</div>
+
+<div id="paneUpload" class="hidden">
+<p class="muted">选择本地音频文件（mp3 / m4a / wav 等），文件只在你的浏览器里处理，不会上传到服务器。</p>
+<input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac">
+<input type="text" id="uploadTitle" placeholder="单集标题（可选）">
+<input type="text" id="uploadPodcast" placeholder="播客名称（可选）">
+<button class="btn" onclick="useUpload()">使用这个音频</button>
+</div>
+
+<div id="paneText" class="hidden">
+<p class="muted">粘贴逐字稿。支持带时间戳的格式，如 <code>[01:23] 这一句…</code>；没有时间戳也可以，工具会按句自动分配时间。</p>
+<input type="text" id="textTitle" placeholder="单集标题（可选）">
+<input type="text" id="textPodcast" placeholder="播客名称（可选）">
+<textarea id="transcriptInput" placeholder="把逐字稿粘贴到这里…"></textarea>
+<button class="btn" onclick="useTranscript()">生成金句</button>
+</div>
+
+<div id="audioReady" class="hidden">
+<h3>音频已就绪</h3>
+<audio id="audioPlayer" controls preload="metadata"></audio>
+<p class="muted" id="audioInfo"></p>
+<label class="muted">转写模型（首次使用需下载模型，之后浏览器会缓存）</label>
+<select id="modelSelect">
+<option value="onnx-community/whisper-tiny">极速 tiny（约 40MB，中文准确率一般）</option>
+<option value="onnx-community/whisper-base" selected>推荐 base（约 80MB）</option>
+<option value="onnx-community/whisper-small">精准 small（约 250MB，手机慎选）</option>
+</select>
+<button class="btn" id="transcribeBtn" onclick="startTranscribe()">开始转写并提取金句</button>
+<button class="btn danger hidden" id="cancelTranscribeBtn" onclick="cancelTranscribe()">取消转写</button>
+</div>
+
+<div class="progresswrap" id="progressWrap">
+<div class="progressbar"><div class="progressfill" id="progressFill"></div></div>
+<div class="progresstext" id="progressText"></div>
+<button class="btn danger small hidden" id="cancelDownloadBtn" onclick="cancelDownload()">取消下载</button>
+</div>
+</div>
+</section>
+
+<!-- STEP 2 -->
+<section id="step2" class="hidden">
+<div class="card">
+<h2>选金句</h2>
+<p class="muted" id="quoteSummary">转写完成后会自动提取金句并跳到这里。</p>
+<div id="quoteList"></div>
+<h3>手动添加金句</h3>
+<textarea id="manualText" placeholder="金句文字"></textarea>
+<div class="qrow">
+<label>标题 <input type="text" id="manualTitle" style="width:160px" placeholder="金句标题"></label>
+<label>开始秒 <input type="number" id="manualStart" value="0" min="0" step="0.1"></label>
+<label>结束秒 <input type="number" id="manualEnd" value="10" min="0" step="0.1"></label>
+<button class="btn secondary" onclick="addManualQuote()">添加</button>
+</div>
+<details>
+<summary>查看 / 编辑转写全文（改完点「重新提取金句」）</summary>
+<div id="segmentList"></div>
+<button class="btn secondary small" onclick="addSegment()">+ 加一段</button>
+<button class="btn small" onclick="reextract()">重新提取金句</button>
+</details>
+<button class="btn" onclick="showStep(3)">选好了，去导出 →</button>
+</div>
+</section>
+
+<!-- STEP 3 -->
+<section id="step3" class="hidden">
+<div class="card">
+<h2>导出短视频</h2>
+<canvas id="preview" width="1080" height="1920"></canvas>
+<div class="qrow" style="justify-content:center;margin-top:10px">
+<button class="btn secondary" onclick="playPreview()">▶ 预览播放</button>
+<button class="btn secondary" onclick="stopPreview()">■ 停止</button>
+</div>
+<h3>背景</h3>
+<div class="bgswatches" id="bgSwatches"></div>
+<div class="qrow">
+<label class="muted">上传封面图作背景 <input type="file" id="coverInput" accept="image/*"></label>
+<button class="btn secondary small" onclick="useEpisodeCover()">用单集封面</button>
+</div>
+<h3>导出方式</h3>
+<select id="exportMode">
+<option value="merged" selected>合并多条金句为一条视频</option>
+<option value="single">逐条导出（每条金句一个视频）</option>
+</select>
+<p class="muted" id="exportInfo"></p>
+<button class="btn" id="exportVideoBtn" onclick="exportVideo()">导出视频（1080×1920）</button>
+<button class="btn danger hidden" id="cancelExportBtn" onclick="cancelExport()">取消导出</button>
+<div class="progresswrap" id="exportProgressWrap">
+<div class="progressbar"><div class="progressfill" id="exportProgressFill"></div></div>
+<div class="progresstext" id="exportProgressText"></div>
+</div>
+<h3>字幕文件</h3>
+<button class="btn secondary" onclick="downloadSubs('clip','srt')">片段 SRT</button>
+<button class="btn secondary" onclick="downloadSubs('clip','vtt')">片段 VTT</button>
+<button class="btn secondary" onclick="downloadSubs('full','srt')">全文字幕 SRT</button>
+<button class="btn secondary" onclick="downloadSubs('full','vtt')">全文字幕 VTT</button>
+<p class="muted">字幕每条最多 2 行、每行最多 16 字。视频导出为实时录制，导出时请保持页面在前台不要切换。</p>
+</div>
+</section>
+
+<div class="card">
+<button class="btn secondary small" onclick="clearProject()">清空当前项目</button>
+<span class="muted">项目（标题、转写、金句选择、背景、来源链接）会自动保存在本机浏览器，音频本体不保存，重开后需重新下载/上传。</span>
+</div>
+
+<footer>不会代码，也能做产品</footer>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+/*QUOTE_CORE_START*/
+// ===== 金句提取核心（纯函数，可独立测试） =====
+const OPINION_WORDS = ['必须','一定要','千万','永远','从来','真正','本质','关键','最重要','记住','不要','别再','应该','其实','说白了','说到底','本质上','核心','根本','唯一','所有','任何','绝对','一定','值得','宁可','与其','不如','学会','停止','开始','改变','选择','决定','相信','坚持','放弃','错过','后悔','遗憾','幸福','自由','勇气','孤独','成长','人生','时间','钱','爱','成功','失败','害怕','焦虑','快乐','痛苦','希望','梦想','现实','真相','谎言','聪明','愚蠢','强者','弱者','普通人','高手','本质','底层','逻辑','规律','秘密','方法','技巧','习惯','自律','专注','耐心','运气','机会','风险','代价','值得','不值得'];
+const CONTRAST_PATTERNS = [
+  /不是[^，。！？]{1,20}而是/, /与其[^，。！？]{1,20}不如/, /越[^，。！？]{1,12}越/, /没有[^，。！？]{1,16}就/,
+  /只有[^，。！？]{1,16}才/, /一方面[^，。！？]{0,30}另一方面/, /反之|恰恰相反|恰恰/, /看似[^，。！？]{1,16}(?:其实|实则|实际上)/,
+  /表面[^，。！？]{0,16}(?:其实|背后)/, /不怕[^，。！？]{1,14}就怕/, /宁可[^，。！？]{1,16}也不/, /别人[^，。！？]{0,16}(?:我|自己)/
+];
+const STANCE_PATTERNS = [/我觉得/, /我认为/, /我想说/, /我告诉你/, /记住/, /千万别/, /说白了/, /说到底/, /讲真/, /实话说/, /听好了/];
+const METAPHOR_WORDS = ['就像','如同','好比','仿佛','犹如','宛如','像一','是一面','是一把','是一场'];
+const DISCOURSE_MARKERS = ['但是','可是','所以','因此','其实','因为','如果','而且','就是','然后','我觉得','比如','例如','反正','总之','说白了','换句话说','也就是说','特别是','尤其是','反而','甚至','居然','竟然','原来','难怪','怪不得','与其','不如','不是','而是','只要','只有','无论','不管','哪怕','即使','虽然','尽管','然而','不过','于是','结果','最后','最终','首先','其次','另外','同时','相反','恰恰','真正','根本','本质'];
+
+function cleanText(s){ return String(s||'').replace(/\s+/g,' ').trim(); }
+function charLen(s){ return [...String(s||'')].length; }
+
+// 把一段长文本切成金句长度的句子（处理无标点中文长串）
+function splitLongChunk(chunk){
+  let s = cleanText(chunk);
+  if(!s) return [];
+  if(charLen(s) <= 34) return [s];
+  // 先按逗号/顿号/冒号切
+  let parts = s.split(/(?<=[，、：:,])/).map(x=>x.trim()).filter(Boolean);
+  let out = [];
+  for(const p of parts){
+    if(charLen(p) <= 34){ out.push(p); continue; }
+    // 按话语标记切
+    let rest = p;
+    while(charLen(rest) > 34){
+      let bestIdx = -1;
+      const chars = [...rest];
+      // 在 10~30 字窗口内找话语标记起点
+      for(let i=10;i<Math.min(chars.length,30);i++){
+        const tail = chars.slice(i).join('');
+        if(DISCOURSE_MARKERS.some(m=>tail.startsWith(m))){ bestIdx=i; break; }
+      }
+      if(bestIdx<0){
+        // 找语气/结构助词边界（的了呢吧啊呀么和与及就都也还又）附近切
+        for(let i=24;i>=12;i--){
+          if('的了呢吧啊呀么和与及就都也还又把被让给对从向在是会能要想'.includes(chars[i-1]||'')){ bestIdx=i; break; }
+        }
+      }
+      if(bestIdx<0) bestIdx = 22;
+      out.push(chars.slice(0,bestIdx).join(''));
+      rest = chars.slice(bestIdx).join('');
+    }
+    if(rest) out.push(rest);
+  }
+  // 合并过短碎片
+  const merged = [];
+  for(const p of out){
+    if(merged.length && charLen(p) < 6){ merged[merged.length-1] += p; }
+    else merged.push(p);
+  }
+  return merged.filter(Boolean);
+}
+
+// 一段转写 -> 句子列表（带插值时间）
+function splitSegmentToSentences(seg){
+  const text = cleanText(seg.text);
+  if(!text) return [];
+  const start = +seg.start||0, end = Math.max(+seg.end||start+3, start+0.5);
+  const rough = text.split(/(?<=[。！？!?；;…])/).map(x=>x.trim()).filter(Boolean);
+  const pieces = [];
+  for(const r of rough){ for(const p of splitLongChunk(r)) pieces.push(p); }
+  if(!pieces.length) return [];
+  // 合并过短句
+  const merged = [];
+  for(const p of pieces){
+    if(merged.length && charLen(p) < 5 && charLen(merged[merged.length-1]) < 30) merged[merged.length-1] += p;
+    else merged.push(p);
+  }
+  const totalChars = merged.reduce((a,p)=>a+charLen(p),0) || 1;
+  const dur = end-start;
+  let acc = 0;
+  return merged.map(p=>{
+    const s0 = start + dur*(acc/totalChars);
+    acc += charLen(p);
+    const s1 = start + dur*(acc/totalChars);
+    return { text:p, start:+s0.toFixed(2), end:+s1.toFixed(2) };
+  });
+}
+
+function findRepeatedBigram(text){
+  const chars = [...text.replace(/[，。！？!?；;、：:\s]/g,'')];
+  const seen = new Map();
+  for(let i=0;i<chars.length-1;i++){
+    const bg = chars[i]+chars[i+1];
+    seen.set(bg,(seen.get(bg)||0)+1);
+    if(seen.get(bg)>=2) return bg;
+  }
+  return '';
+}
+
+function scoreSentence(text){
+  const t = cleanText(text);
+  const len = charLen(t);
+  let score = 20; const reasons = [];
+  if(len>=8 && len<=30){ score+=18; reasons.push('短句好记'); }
+  else if(len>30 && len<=45){ score+=8; reasons.push('长度适中'); }
+  else if(len<8){ score-=10; }
+  else if(len>60){ score-=15; }
+  let opHits = 0;
+  for(const w of OPINION_WORDS){ if(t.includes(w)){ opHits++; if(opHits<=3) reasons.push('强观点：「'+w+'」'); } }
+  score += Math.min(opHits*10, 30);
+  let cHits = 0;
+  for(const re of CONTRAST_PATTERNS){ if(re.test(t)){ cHits++; } }
+  if(cHits){ score += Math.min(cHits*16,32); reasons.push('对比句式'); }
+  if(/\d/.test(t) || /[一二三四五六七八九十百千万亿两][个次年天岁块元倍成]/.test(t)){ score+=10; reasons.push('带数字更具体'); }
+  if(/[？?]/.test(t)){ score+=8; reasons.push('疑问句抓人'); }
+  if(/[！!]/.test(t)){ score+=8; reasons.push('感叹有情绪'); }
+  const rep = findRepeatedBigram(t);
+  if(rep){ score+=12; reasons.push('反复强调：「'+rep+'」'); }
+  let sHits = 0;
+  for(const re of STANCE_PATTERNS){ if(re.test(t)) sHits++; }
+  if(sHits){ score+=10; reasons.push('态度鲜明'); }
+  if(METAPHOR_WORDS.some(w=>t.includes(w))){ score+=8; reasons.push('比喻生动'); }
+  score = Math.max(0, Math.min(100, score));
+  return { score, reasons };
+}
+
+function makeQuoteTitle(text){
+  let t = cleanText(text).replace(/[。！？!?；;…]+$/,'');
+  const m = t.match(/而是(.{2,16})/);
+  if(m) t = m[1];
+  const first = t.split(/[，、：:]/)[0] || t;
+  const chars = [...first];
+  return chars.length>16 ? chars.slice(0,16).join('') : first;
+}
+
+// 主提取：保证有转写就有候选；弱句标注备选句
+function extractQuotes(segments, opts){
+  const maxCandidates = (opts && opts.maxCandidates) || 12;
+  const sentences = [];
+  for(const seg of (segments||[])){ for(const s of splitSegmentToSentences(seg)) sentences.push(s); }
+  if(!sentences.length) return [];
+  const scored = sentences.map(s=>{
+    const {score, reasons} = scoreSentence(s.text);
+    return { ...s, score, reasons };
+  }).sort((a,b)=> b.score-a.score || a.start-b.start);
+  const picked = [];
+  for(const cand of scored){
+    if(picked.length>=maxCandidates) break;
+    const norm = cand.text.replace(/[，。！？!?；;、：:\s]/g,'');
+    const dup = picked.some(p=>{
+      const pn = p.text.replace(/[，。！？!?；;、：:\s]/g,'');
+      return pn.includes(norm) || norm.includes(pn) || (Math.abs(p.start-cand.start)<1 && pn.slice(0,8)===norm.slice(0,8));
+    });
+    if(dup) continue;
+    picked.push(cand);
+  }
+  // 兜底：若全部被去重/过滤，保证至少给出最长的几句
+  if(!picked.length){
+    const byLen = [...sentences].sort((a,b)=>charLen(b.text)-charLen(a.text)).slice(0,5);
+    for(const s of byLen){ const r=scoreSentence(s.text); picked.push({...s, score:r.score, reasons:r.reasons}); }
+  }
+  picked.sort((a,b)=>a.start-b.start);
+  const strongCount = picked.filter(p=>p.score>=45).length;
+  let selectBudget = strongCount>=3 ? 5 : 3;
+  const ranked = [...picked].sort((a,b)=>b.score-a.score);
+  const selectedIds = new Set(ranked.slice(0, Math.min(selectBudget, ranked.length)).map(p=>p.start+'|'+p.text));
+  return picked.map((p,i)=>{
+    const backup = p.score < 45;
+    const reasons = [...p.reasons];
+    if(backup) reasons.push('备选句：金句信号较弱，可改文字后使用');
+    if(!reasons.length) reasons.push('备选句：可作过渡句');
+    let end = p.end;
+    if(end - p.start < 3) end = +(p.start+3).toFixed(2);
+    return {
+      id: 'q'+Date.now().toString(36)+i,
+      text: p.text, title: makeQuoteTitle(p.text),
+      start: p.start, end,
+      score: p.score, reasons, backup,
+      selected: selectedIds.has(p.start+'|'+p.text)
+    };
+  });
+}
+
+// 逐字稿解析：支持 [mm:ss] / [hh:mm:ss] / mm:ss 前缀；无时间戳按句分配
+function parseTranscript(raw){
+  const text = String(raw||'').trim();
+  if(!text) return [];
+  const tsRe = /\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*/g;
+  const lines = text.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const segments = [];
+  let hasTs = false;
+  for(const line of lines){
+    tsRe.lastIndex = 0;
+    const m = tsRe.exec(line);
+    if(m && m.index===0){
+      hasTs = true;
+      const sec = m[3]!=null ? (+m[1])*3600+(+m[2])*60+(+m[3]) : (+m[1])*60+(+m[2]);
+      const body = line.slice(m[0].length).trim();
+      if(body) segments.push({ start:sec, end:sec+5, text:body });
+    } else if(segments.length && hasTs){
+      segments[segments.length-1].text += line;
+    } else {
+      segments.push({ start:null, end:null, text:line });
+    }
+  }
+  if(hasTs){
+    segments.sort((a,b)=>a.start-b.start);
+    for(let i=0;i<segments.length;i++){
+      const next = segments[i+1];
+      const est = Math.max(3, charLen(segments[i].text)/4.2);
+      segments[i].end = next ? Math.max(segments[i].start+1, next.start) : +(segments[i].start+est).toFixed(2);
+      if(next && segments[i].end>next.start) segments[i].end = next.start;
+    }
+    return segments;
+  }
+  // 无时间戳：按句切分后按字数估时（约 4.2 字/秒）
+  const sentences = [];
+  for(const seg of segments){
+    for(const s of splitSegmentToSentences({start:0,end:10,text:seg.text})) sentences.push(s.text);
+  }
+  let t = 0; const out = [];
+  for(const s of sentences){
+    const dur = Math.max(2, charLen(s)/4.2);
+    out.push({ start:+t.toFixed(2), end:+(t+dur).toFixed(2), text:s });
+    t += dur;
+  }
+  return out;
+}
+
+// 字幕切行：每行 ≤16 字、每条 ≤2 行；长句拆成多条
+function wrapCueChunks(text, maxLine){
+  maxLine = maxLine||16;
+  const t = cleanText(text);
+  if(!t) return [];
+  const chunks = [];
+  let rest = t;
+  const maxCue = maxLine*2;
+  while(charLen(rest) > maxCue){
+    const chars = [...rest];
+    let cut = maxCue;
+    for(let i=maxCue;i>=Math.floor(maxCue*0.5);i--){
+      if('，。！？!?；;、：:'.includes(chars[i-1]||'')){ cut=i; break; }
+    }
+    chunks.push(chars.slice(0,cut).join(''));
+    rest = chars.slice(cut).join('');
+  }
+  if(rest) chunks.push(rest);
+  return chunks.map(c=>{
+    const chars=[...c];
+    if(chars.length<=maxLine) return [c];
+    let cut = maxLine;
+    for(let i=maxLine;i>=8;i--){ if('，。！？!?；;、：:'.includes(chars[i-1]||'')){ cut=i; break; } }
+    return [chars.slice(0,cut).join(''), chars.slice(cut).join('')].filter(Boolean);
+  });
+}
+
+function fmtSrtTime(sec, vtt){
+  sec = Math.max(0, sec||0);
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = Math.floor(sec%60), ms = Math.round((sec-Math.floor(sec))*1000);
+  const p = (n,l)=>String(n).padStart(l||2,'0');
+  return p(h)+':'+p(m)+':'+p(s)+(vtt?'.':',')+p(ms,3);
+}
+// cues: [{start,end,text}] -> SRT/VTT 文本
+function buildSubtitleText(cues, format){
+  const vtt = format==='vtt';
+  // 先把超长 cue 按时间比例拆开，保证每条 ≤2 行、每行 ≤16 字
+  const expanded = [];
+  for(const c of cues){
+    if(charLen(c.text) > 32) expanded.push(...textToCues(c.text, c.start, c.end));
+    else expanded.push(c);
+  }
+  let out = vtt ? 'WEBVTT\n\n' : '';
+  expanded.forEach((c,i)=>{
+    const lines = wrapCueChunks(c.text)[0] || [c.text];
+    out += (vtt?'':(i+1)+'\n') + fmtSrtTime(c.start,vtt)+' --> '+fmtSrtTime(c.end,vtt)+'\n'+lines.join('\n')+'\n\n';
+  });
+  return out;
+}
+// 把一条长文本按时间比例拆成多条 cues（保证每条≤2行）
+function textToCues(text, start, end){
+  const chunks = wrapCueChunks(text);
+  if(!chunks.length) return [];
+  const total = chunks.reduce((a,c)=>a+charLen(c.join('')),0)||1;
+  const dur = Math.max(0.5,(end-start));
+  let acc = 0; const cues = [];
+  for(const lines of chunks){
+    const n = charLen(lines.join(''));
+    const s0 = start + dur*(acc/total); acc += n;
+    const s1 = start + dur*(acc/total);
+    cues.push({ start:+s0.toFixed(2), end:+Math.max(s1,s0+0.4).toFixed(2), text:lines.join('') });
+  }
+  return cues;
+}
+/*QUOTE_CORE_END*/
+// ===== 应用状态 =====
+const $ = id => document.getElementById(id);
+const state = {
+  step:1, tab:'link',
+  title:'', podcastName:'', coverUrl:'', sourceUrl:'', audioUrl:'', durationSec:null,
+  audioBlob:null, audioObjectUrl:'', audioBuffer:null, peaks:[],
+  segments:[], quotes:[],
+  bg:{ type:'gradient', index:0 }, coverImage:null, coverDataUrl:'',
+  downloadAbort:null, transcribeWorker:null, transcribeCancelled:false,
+  previewCtx:null, previewSources:[], previewRaf:0, previewStartCtx:0, previewClips:[],
+  exporting:false, exportCancelled:false, recorder:null, exportSources:[], exportCtx:null, exportRaf:0
+};
+const BG_PRESETS = [
+  { name:'深蓝紫', type:'gradient', colors:['#141a3a','#3b1d5e'] },
+  { name:'暖橙红', type:'gradient', colors:['#3a1408','#8a2b12'] },
+  { name:'墨绿', type:'gradient', colors:['#06231c','#0d4d3a'] },
+  { name:'玫红', type:'gradient', colors:['#2b0a1e','#7a1e4d'] },
+  { name:'晴空', type:'gradient', colors:['#0a2a4a','#14608a'] },
+  { name:'炭金', type:'gradient', colors:['#171717','#4a3a10'] },
+  { name:'纯黑', type:'solid', colors:['#0b0b0f','#0b0b0f'] },
+  { name:'纯白', type:'solid', colors:['#f5f2ea','#f5f2ea'] }
+];
+
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtTime(sec){ sec=Math.max(0,Math.round(sec||0)); const m=Math.floor(sec/60), s=sec%60; return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+let toastTimer=0;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.display='none',3200); }
+function showErr(msg){ const e=$('globalErr'); e.textContent=msg; e.style.display='block'; e.scrollIntoView({behavior:'smooth',block:'center'}); }
+function clearErr(){ $('globalErr').style.display='none'; }
+function setProgress(pct, text, showCancel){
+  $('progressWrap').style.display='block';
+  $('progressFill').style.width = Math.max(0,Math.min(100,pct))+'%';
+  $('progressText').textContent = text||'';
+  $('cancelDownloadBtn').classList.toggle('hidden', !showCancel);
+}
+function hideProgress(){ $('progressWrap').style.display='none'; }
+
+function showStep(n){
+  state.step=n;
+  for(let i=1;i<=3;i++){
+    $('step'+i).classList.toggle('hidden', i!==n);
+    $('stepbtn'+i).classList.toggle('active', i===n);
+    $('stepbtn'+i).classList.toggle('done', i<n);
+  }
+  if(n===3) refreshExport();
+  window.scrollTo({top:0,behavior:'smooth'});
+  saveProject();
+}
+function switchTab(tab){
+  state.tab=tab;
+  $('tabLink').classList.toggle('active',tab==='link');
+  $('tabUpload').classList.toggle('active',tab==='upload');
+  $('tabText').classList.toggle('active',tab==='text');
+  $('paneLink').classList.toggle('hidden',tab!=='link');
+  $('paneUpload').classList.toggle('hidden',tab!=='upload');
+  $('paneText').classList.toggle('hidden',tab!=='text');
+}
+
+// ===== 持久化（不存音频本体） =====
+const LS_KEY='podcast-quote-project-v1';
+function saveProject(){
+  try{
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      title:state.title, podcastName:state.podcastName, coverUrl:state.coverUrl,
+      sourceUrl:state.sourceUrl, audioUrl:state.audioUrl, durationSec:state.durationSec,
+      segments:state.segments, quotes:state.quotes, bg:state.bg, coverDataUrl:state.coverDataUrl,
+      step:state.step, tab:state.tab
+    }));
+  }catch(e){ /* 存储满时忽略 */ }
+}
+function loadProject(){
+  try{
+    const raw=localStorage.getItem(LS_KEY); if(!raw) return;
+    const p=JSON.parse(raw);
+    Object.assign(state,{title:p.title||'',podcastName:p.podcastName||'',coverUrl:p.coverUrl||'',sourceUrl:p.sourceUrl||'',audioUrl:p.audioUrl||'',durationSec:p.durationSec||null,segments:p.segments||[],quotes:p.quotes||[],bg:p.bg||state.bg,coverDataUrl:p.coverDataUrl||''});
+    if(state.segments.length || state.quotes.length || state.title){
+      const b=$('restoreBanner');
+      b.classList.remove('hidden');
+      b.innerHTML='已恢复上次项目：<b>'+esc(state.title||'未命名')+'</b>。音频本体未保存，'+(state.audioUrl?'点下方按钮重新下载音频即可继续试听/导出。':'如需试听/导出视频，请重新上传音频。')+
+        (state.audioUrl?' <button class="btn small" onclick="redownloadAudio()">重新下载音频</button>':'')+
+        ' <button class="btn secondary small" onclick="document.getElementById(\'restoreBanner\').classList.add(\'hidden\')">知道了</button>';
+      if(state.sourceUrl) $('linkInput').value=state.sourceUrl;
+      renderSegments(); renderQuotes();
+      if(state.quotes.length) showStep(2);
+    }
+  }catch(e){ /* 损坏则忽略 */ }
+}
+function clearProject(){
+  if(!confirm('确定清空当前项目吗？转写与金句选择将被删除。')) return;
+  localStorage.removeItem(LS_KEY);
+  location.reload();
+}
+
+// ===== 链接解析 =====
+async function resolveLink(){
+  clearErr();
+  const url=$('linkInput').value.trim();
+  if(!url){ showErr('请先粘贴链接。'); return; }
+  $('resolveBtn').disabled=true; $('resolveBtn').textContent='解析中…';
+  $('episodeList').innerHTML=''; $('episodeCard').classList.add('hidden');
+  try{
+    const res=await fetch('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    const data=await res.json();
+    if(!data.ok) throw new Error(data.message||'解析失败，请检查链接。');
+    state.sourceUrl=url;
+    if(data.type==='list'){
+      state.podcastName=data.podcastName||''; state.coverUrl=data.coverUrl||'';
+      renderEpisodeList(data);
+      toast('已列出最近 '+data.episodes.length+' 集，点一集开始');
+    } else {
+      setEpisode(data);
+    }
+    saveProject();
+  }catch(e){ showErr(e.message||'解析失败，请检查链接后重试。'); }
+  $('resolveBtn').disabled=false; $('resolveBtn').textContent='解析链接';
+}
+function renderEpisodeList(data){
+  const el=$('episodeList');
+  el.innerHTML='<h3>'+esc(data.podcastName||'播客')+' · 最近单集</h3>'+(data.note?'<p class="muted">'+esc(data.note)+'</p>':'')+
+    data.episodes.map((e,i)=>'<div class="epitem" onclick="pickEpisode('+i+')">'+(e.coverUrl?'<img src="'+esc(e.coverUrl)+'" alt="">':'')+'<div><div><b>'+esc(e.title)+'</b></div><div class="muted">'+(e.durationSec?fmtTime(e.durationSec)+' · ':'')+esc((e.pubDate||'').slice(0,10))+'</div></div></div>').join('');
+  el.dataset.episodes=JSON.stringify(data.episodes);
+}
+async function pickEpisode(i){
+  const eps=JSON.parse($('episodeList').dataset.episodes||'[]');
+  const e=eps[i]; if(!e) return;
+  clearErr();
+  if(e.needsResolve && e.pageUrl){
+    $('linkInput').value=e.pageUrl;
+    await resolveLink();
+    return;
+  }
+  setEpisode({ title:e.title, podcastName:state.podcastName, coverUrl:e.coverUrl||state.coverUrl, durationSec:e.durationSec, audioUrl:e.audioUrl });
+}
+function setEpisode(d){
+  state.title=d.title||''; state.podcastName=d.podcastName||state.podcastName||'';
+  state.coverUrl=d.coverUrl||''; state.audioUrl=d.audioUrl||''; state.durationSec=d.durationSec||null;
+  const card=$('episodeCard');
+  card.classList.remove('hidden');
+  card.innerHTML='<div class="epcard">'+(state.coverUrl?'<img src="'+esc(state.coverUrl)+'" alt="">':'')+'<div><div><b>'+esc(state.title)+'</b></div><div class="muted">'+esc(state.podcastName)+(state.durationSec?' · '+fmtTime(state.durationSec):'')+'</div><button class="btn" onclick="downloadAndPrepare()">下载音频并准备转写</button></div></div>';
+  saveProject();
+}
+async function redownloadAudio(){
+  if(!state.audioUrl){ showErr('没有保存的音频地址，请重新解析链接。'); return; }
+  showStep(1); switchTab('link');
+  await downloadAndPrepare();
+}
+
+// ===== 分段 Range 下载（带进度/取消） =====
+async function downloadAudioBlob(audioUrl){
+  const ctrl=new AbortController(); state.downloadAbort=ctrl;
+  const proxy=u=>'/api/audio?url='+encodeURIComponent(u);
+  // 先探测总大小
+  const probe=await fetch(proxy(audioUrl),{headers:{Range:'bytes=0-0'},signal:ctrl.signal});
+  if(!probe.ok && probe.status!==206){
+    const d=await probe.json().catch(()=>({}));
+    throw new Error(d.message||('音频下载失败（HTTP '+probe.status+'）'));
+  }
+  if(probe.status===200){
+    // 源站不支持 Range：整段下载（用 reader 报进度）
+    const total=+(probe.headers.get('content-length')||0);
+    const blob=await readStreamWithProgress(probe,total,ctrl);
+    hideProgress();
+    return blob;
+  }
+  const cr=probe.headers.get('content-range')||'';
+  const m=cr.match(/\/(\d+)\s*$/);
+  const total=m?+m[1]:0;
+  await probe.arrayBuffer().catch(()=>{});
+  if(!total) throw new Error('无法获取音频大小，下载失败。');
+  const CHUNK=4*1024*1024;
+  const parts=[];
+  for(let start=0; start<total; start+=CHUNK){
+    const end=Math.min(total-1,start+CHUNK-1);
+    const res=await fetch(proxy(audioUrl),{headers:{Range:'bytes='+start+'-'+end},signal:ctrl.signal});
+    if(res.status===200){
+      const blob=await readStreamWithProgress(res,total,ctrl);
+      hideProgress();
+      return blob;
+    }
+    if(res.status!==206) throw new Error('分段下载失败（HTTP '+res.status+'），请重试。');
+    parts.push(await res.arrayBuffer());
+    setProgress(Math.round((end+1)/total*100),'下载音频中… '+Math.round((end+1)/1048576*10)/10+' / '+Math.round(total/1048576*10)/10+' MB',true);
+  }
+  hideProgress();
+  return new Blob(parts,{type:probe.headers.get('content-type')||'audio/mpeg'});
+}
+async function readStreamWithProgress(res,total,ctrl){
+  const reader=res.body.getReader(); const chunks=[]; let got=0;
+  while(true){
+    const {done,value}=await reader.read();
+    if(done) break;
+    chunks.push(value); got+=value.length;
+    if(total) setProgress(Math.round(got/total*100),'下载音频中… '+Math.round(got/1048576*10)/10+' / '+Math.round(total/1048576*10)/10+' MB',true);
+  }
+  return new Blob(chunks,{type:res.headers.get('content-type')||'audio/mpeg'});
+}
+function cancelDownload(){ if(state.downloadAbort) state.downloadAbort.abort(); }
+async function downloadAndPrepare(){
+  clearErr();
+  if(!state.audioUrl){ showErr('还没有音频地址，请先解析链接。'); return; }
+  setProgress(0,'准备下载…',true);
+  try{
+    const blob=await downloadAudioBlob(state.audioUrl);
+    await prepareAudio(blob);
+    toast('音频下载完成，可以开始转写了');
+  }catch(e){
+    hideProgress();
+    if(e.name==='AbortError') toast('已取消下载');
+    else showErr(e.message||'下载失败，请重试。');
+  }
+}
+async function prepareAudio(blob){
+  state.audioBlob=blob;
+  if(state.audioObjectUrl) URL.revokeObjectURL(state.audioObjectUrl);
+  state.audioObjectUrl=URL.createObjectURL(blob);
+  $('audioPlayer').src=state.audioObjectUrl;
+  $('audioReady').classList.remove('hidden');
+  setProgress(100,'正在解码音频…',false);
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const buf=await blob.arrayBuffer();
+    state.audioBuffer=await ctx.decodeAudioData(buf);
+    state.durationSec=Math.round(state.audioBuffer.duration);
+    computePeaks();
+    $('audioInfo').textContent='时长 '+fmtTime(state.audioBuffer.duration)+' · '+(Math.round(blob.size/1048576*10)/10)+' MB';
+    ctx.close();
+  }catch(e){
+    $('audioInfo').textContent='音频已下载，但浏览器解码失败，转写可能不可用。可换 mp3/m4a 文件重试。';
+  }
+  hideProgress();
+  saveProject();
+}
+function computePeaks(){
+  const buf=state.audioBuffer; if(!buf){ state.peaks=[]; return; }
+  const ch=buf.getChannelData(0);
+  const N=240; const block=Math.floor(ch.length/N)||1;
+  const peaks=[];
+  for(let i=0;i<N;i++){
+    let max=0; const off=i*block;
+    for(let j=0;j<block;j+=Math.max(1,Math.floor(block/64))){ const v=Math.abs(ch[off+j]||0); if(v>max)max=v; }
+    peaks.push(max);
+  }
+  state.peaks=peaks;
+}
+
+// ===== 上传 / 逐字稿 =====
+async function useUpload(){
+  clearErr();
+  const f=$('fileInput').files[0];
+  if(!f){ showErr('请先选择音频文件。'); return; }
+  state.title=$('uploadTitle').value.trim()||f.name.replace(/\.[^.]+$/,'');
+  state.podcastName=$('uploadPodcast').value.trim();
+  state.audioUrl=''; state.sourceUrl='';
+  await prepareAudio(f);
+  toast('音频已就绪，可以开始转写了');
+}
+function useTranscript(){
+  clearErr();
+  const raw=$('transcriptInput').value.trim();
+  if(!raw){ showErr('请先粘贴逐字稿。'); return; }
+  state.title=$('textTitle').value.trim()||state.title||'未命名单集';
+  state.podcastName=$('textPodcast').value.trim()||state.podcastName;
+  const segs=parseTranscript(raw);
+  if(!segs.length){ showErr('逐字稿解析为空，请检查内容。'); return; }
+  state.segments=segs;
+  autoExtractAndJump('逐字稿');
+}
+// ===== 浏览器端 Whisper 转写（transformers.js，镜像优先/官方回退） =====
+const WORKER_CODE = `
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm';
+let transcriber = null;
+async function load(model){
+  const hosts = ['https://hf-mirror.com/', 'https://huggingface.co/'];
+  let lastErr = '';
+  for(const host of hosts){
+    try{
+      env.remoteHost = host;
+      env.allowLocalModels = false;
+      transcriber = await pipeline('automatic-speech-recognition', model, {
+        dtype: 'q8',
+        progress_callback: (p)=>{ postMessage({type:'modelprogress', host, status:p.status, file:p.file||'', progress:p.progress||0}); }
+      });
+      postMessage({type:'loaded', host});
+      return;
+    }catch(e){ lastErr = String(e && e.message || e); postMessage({type:'hostfail', host, error:lastErr}); }
+  }
+  postMessage({type:'error', error:'模型下载失败（镜像与官方源均不可达）：'+lastErr});
+}
+self.onmessage = async (ev)=>{
+  const msg = ev.data;
+  if(msg.type==='load'){ await load(msg.model); return; }
+  if(msg.type==='run'){
+    try{
+      const audio = new Float32Array(msg.audio);
+      const out = await transcriber(audio, { language:'chinese', task:'transcribe', return_timestamps:true, chunk_length_s:30, stride_length_s:5 });
+      const chunks = (out.chunks||[]).map(c=>({ start:(c.timestamp[0]||0)+msg.offset, end:(c.timestamp[1]!=null?c.timestamp[1]:(c.timestamp[0]||0)+5)+msg.offset, text:(c.text||'').trim() })).filter(c=>c.text);
+      if(!chunks.length && out.text) chunks.push({ start:msg.offset, end:msg.offset+msg.duration, text:out.text.trim() });
+      postMessage({type:'result', id:msg.id, chunks});
+    }catch(e){ postMessage({type:'error', id:msg.id, error:String(e && e.message || e)}); }
+  }
+};`;
+
+function ensureWorker(){
+  if(state.transcribeWorker) return state.transcribeWorker;
+  const blob=new Blob([WORKER_CODE],{type:'text/javascript'});
+  const w=new Worker(URL.createObjectURL(blob),{type:'module'});
+  state.transcribeWorker=w;
+  return w;
+}
+async function audioTo16kMono(){
+  const buf=state.audioBuffer;
+  const len=Math.ceil(buf.duration*16000);
+  const off=new OfflineAudioContext(1,len,16000);
+  const src=off.createBufferSource(); src.buffer=buf; src.connect(off.destination); src.start();
+  const rendered=await off.startRendering();
+  return rendered.getChannelData(0).slice();
+}
+async function startTranscribe(){
+  clearErr();
+  if(!state.audioBuffer){ showErr('音频尚未解码完成，请先下载/上传音频。'); return; }
+  state.transcribeCancelled=false;
+  $('transcribeBtn').disabled=true;
+  $('cancelTranscribeBtn').classList.remove('hidden');
+  const model=$('modelSelect').value;
+  const worker=ensureWorker();
+  setProgress(2,'加载转写模型（首次需下载，请耐心等待）…',false);
+  try{
+    await new Promise((resolve,reject)=>{
+      const onMsg=ev=>{
+        const m=ev.data;
+        if(m.type==='modelprogress'){ setProgress(Math.max(2,Math.min(30,2+(m.progress||0)*0.28)),'下载模型中… '+(m.file||'')+' '+Math.round(m.progress||0)+'%',false); }
+        else if(m.type==='hostfail'){ setProgress(3,'镜像源不可用，切换官方源重试…',false); }
+        else if(m.type==='loaded'){ worker.removeEventListener('message',onMsg); resolve(); }
+        else if(m.type==='error' && m.id==null){ worker.removeEventListener('message',onMsg); reject(new Error(m.error)); }
+      };
+      worker.addEventListener('message',onMsg);
+      worker.postMessage({type:'load',model});
+    });
+    if(state.transcribeCancelled) throw new Error('__cancelled__');
+    setProgress(32,'解码并重采样音频…',false);
+    const pcm=await audioTo16kMono();
+    const BLOCK=240*16000; // 4 分钟一块，防内存爆
+    const totalBlocks=Math.max(1,Math.ceil(pcm.length/BLOCK));
+    const all=[];
+    for(let b=0;b<totalBlocks;b++){
+      if(state.transcribeCancelled) throw new Error('__cancelled__');
+      const slice=pcm.slice(b*BLOCK,(b+1)*BLOCK);
+      const offset=b*240;
+      setProgress(32+Math.round(b/totalBlocks*66),'转写中… 第 '+(b+1)+' / '+totalBlocks+' 段（'+fmtTime(offset)+' 起）',false);
+      const chunks=await new Promise((resolve,reject)=>{
+        const onMsg=ev=>{
+          const m=ev.data;
+          if(m.type==='result' && m.id===b){ worker.removeEventListener('message',onMsg); resolve(m.chunks); }
+          else if(m.type==='error' && m.id===b){ worker.removeEventListener('message',onMsg); reject(new Error(m.error)); }
+        };
+        worker.addEventListener('message',onMsg);
+        worker.postMessage({type:'run',id:b,audio:slice.buffer,offset,duration:slice.length/16000},[slice.buffer]);
+      });
+      all.push(...chunks);
+    }
+    if(!all.length) throw new Error('转写没有产出文本，可能是音频太短或模型未识别出语音。');
+    state.segments=all.map(c=>({start:+c.start.toFixed(2),end:+c.end.toFixed(2),text:c.text}));
+    setProgress(100,'转写完成，正在提取金句…',false);
+    autoExtractAndJump('转写');
+  }catch(e){
+    if(e.message==='__cancelled__' || state.transcribeCancelled) toast('已取消转写');
+    else showErr('转写失败：'+(e.message||e)+'。可换小一点的模型，或改用粘贴逐字稿。');
+  }
+  $('transcribeBtn').disabled=false;
+  $('cancelTranscribeBtn').classList.add('hidden');
+  hideProgress();
+}
+function cancelTranscribe(){
+  state.transcribeCancelled=true;
+  if(state.transcribeWorker){ state.transcribeWorker.terminate(); state.transcribeWorker=null; }
+}
+
+// ===== 自动提取金句并跳转（关键行为） =====
+function autoExtractAndJump(from){
+  state.quotes=extractQuotes(state.segments);
+  renderSegments(); renderQuotes();
+  saveProject();
+  showStep(2);
+  const strong=state.quotes.filter(q=>!q.backup).length;
+  toast(from+'完成，已自动提取 '+state.quotes.length+' 条金句候选（强金句 '+strong+' 条），请勾选确认');
+  $('quoteSummary').textContent='已自动提取 '+state.quotes.length+' 条候选（强金句 '+strong+' 条，其余为备选句）。勾选要用的，可改文字/标题/起止秒，可试听。';
+}
+function reextract(){
+  readSegmentsFromDom();
+  if(!state.segments.length){ showErr('转写为空，无法提取。'); return; }
+  autoExtractAndJump('重新提取');
+}
+
+// ===== 转写段编辑 =====
+function renderSegments(){
+  const el=$('segmentList');
+  if(!state.segments.length){ el.innerHTML='<p class="muted">暂无转写。</p>'; return; }
+  el.innerHTML=state.segments.map((s,i)=>'<div class="seg"><div class="time">'+fmtTime(s.start)+' - '+fmtTime(s.end)+'</div><textarea data-seg="'+i+'" oninput="onSegEdit('+i+',this.value)">'+esc(s.text)+'</textarea><button class="btn secondary small" onclick="deleteSegment('+i+')">删</button></div>').join('');
+}
+function onSegEdit(i,v){ if(state.segments[i]){ state.segments[i].text=v; saveProject(); } }
+function readSegmentsFromDom(){
+  document.querySelectorAll('[data-seg]').forEach(t=>{ const i=+t.dataset.seg; if(state.segments[i]) state.segments[i].text=t.value; });
+}
+function addSegment(){
+  const last=state.segments[state.segments.length-1];
+  const start=last?last.end:0;
+  state.segments.push({start,end:start+5,text:''});
+  renderSegments(); saveProject();
+}
+function deleteSegment(i){ state.segments.splice(i,1); renderSegments(); saveProject(); }
+
+// ===== 金句列表 =====
+function renderQuotes(){
+  const el=$('quoteList');
+  if(!state.quotes.length){ el.innerHTML='<p class="muted">还没有金句候选。完成转写或粘贴逐字稿后会自动提取。</p>'; return; }
+  const hasAudio=!!state.audioObjectUrl;
+  el.innerHTML=state.quotes.map((q,i)=>
+    '<div class="quote'+(q.selected?' selected':'')+'" id="quote-'+i+'">'+
+    '<div class="quotehead"><label><input type="checkbox" '+(q.selected?'checked':'')+' onchange="toggleQuote('+i+',this.checked)"> 选用</label>'+
+    '<span class="score">'+q.score+' 分</span>'+(q.backup?'<span class="backup">备选句</span>':'')+
+    '<span class="muted">'+fmtTime(q.start)+' - '+fmtTime(q.end)+'</span></div>'+
+    '<div>'+q.reasons.map(r=>'<span class="chip">'+esc(r)+'</span>').join('')+'</div>'+
+    '<label class="muted">金句文字</label><textarea oninput="editQuote('+i+',\'text\',this.value)">'+esc(q.text)+'</textarea>'+
+    '<label class="muted">金句标题（视频大字）</label><input type="text" value="'+esc(q.title)+'" oninput="editQuote('+i+',\'title\',this.value)">'+
+    '<div class="qrow"><label>开始秒 <input type="number" step="0.1" min="0" value="'+q.start+'" onchange="editQuote('+i+',\'start\',this.value)"></label>'+
+    '<label>结束秒 <input type="number" step="0.1" min="0" value="'+q.end+'" onchange="editQuote('+i+',\'end\',this.value)"></label>'+
+    '<button class="btn secondary small" '+(hasAudio?'':'disabled title="暂无音频，重新下载/上传后可试听"')+' onclick="previewQuote('+i+')">试听</button>'+
+    '<button class="btn secondary small" onclick="deleteQuote('+i+')">删除</button></div></div>'
+  ).join('');
+  updateQuoteSummary();
+}
+function updateQuoteSummary(){
+  const n=state.quotes.filter(q=>q.selected).length;
+  const total=state.quotes.filter(q=>q.selected).reduce((a,q)=>a+Math.max(0,q.end-q.start),0);
+  $('quoteSummary').textContent='已选 '+n+' 条，合计约 '+Math.round(total)+' 秒。勾选要用的，可改文字/标题/起止秒，可试听。';
+}
+function toggleQuote(i,v){ state.quotes[i].selected=v; $('quote-'+i).classList.toggle('selected',v); updateQuoteSummary(); saveProject(); }
+function editQuote(i,field,v){
+  const q=state.quotes[i]; if(!q) return;
+  if(field==='start'||field==='end'){ q[field]=Math.max(0,parseFloat(v)||0); if(q.end<=q.start) q.end=q.start+1; }
+  else q[field]=v;
+  updateQuoteSummary(); saveProject();
+}
+function deleteQuote(i){ state.quotes.splice(i,1); renderQuotes(); saveProject(); }
+function addManualQuote(){
+  const text=$('manualText').value.trim();
+  if(!text){ showErr('请先填写金句文字。'); return; }
+  const start=Math.max(0,parseFloat($('manualStart').value)||0);
+  let end=Math.max(0,parseFloat($('manualEnd').value)||0); if(end<=start) end=start+5;
+  const r=scoreSentence(text);
+  state.quotes.push({ id:'q'+Date.now().toString(36), text, title:$('manualTitle').value.trim()||makeQuoteTitle(text), start, end, score:r.score, reasons:['手动添加',...r.reasons], backup:r.score<45, selected:true });
+  state.quotes.sort((a,b)=>a.start-b.start);
+  $('manualText').value=''; $('manualTitle').value='';
+  renderQuotes(); saveProject();
+  toast('已添加金句');
+}
+let previewStopTimer=0;
+function previewQuote(i){
+  const q=state.quotes[i]; if(!q||!state.audioObjectUrl) return;
+  const a=$('audioPlayer');
+  a.currentTime=q.start; a.play();
+  clearTimeout(previewStopTimer);
+  previewStopTimer=setInterval(()=>{ if(a.currentTime>=q.end){ a.pause(); clearInterval(previewStopTimer); } },120);
+  toast('试听：'+fmtTime(q.start)+' - '+fmtTime(q.end));
+}
+// ===== 导出：时间线与画布 =====
+function selectedQuotes(){ return state.quotes.filter(q=>q.selected).sort((a,b)=>a.start-b.start); }
+function buildTimeline(quotes){
+  let offset=0; const clips=[];
+  for(const q of quotes){
+    const dur=Math.max(1,q.end-q.start);
+    const cues=textToCues(q.text,0,dur);
+    clips.push({ quote:q, dur, offset, cues });
+    offset+=dur;
+  }
+  return { clips, total:offset };
+}
+function wrapCanvasText(ctx,text,maxWidth,maxLines){
+  const chars=[...String(text||'')]; const lines=[]; let line='';
+  for(const ch of chars){
+    if(ctx.measureText(line+ch).width>maxWidth && line){ lines.push(line); line=ch; if(lines.length>=maxLines) break; }
+    else line+=ch;
+  }
+  if(line && lines.length<maxLines) lines.push(line);
+  return lines;
+}
+function drawBackground(ctx,W,H){
+  if(state.bg.type==='cover' && state.coverImage){
+    const img=state.coverImage;
+    const scale=Math.max(W/img.width,H/img.height);
+    const w=img.width*scale,h=img.height*scale;
+    ctx.drawImage(img,(W-w)/2,(H-h)/2,w,h);
+    ctx.fillStyle='rgba(5,6,16,0.62)'; ctx.fillRect(0,0,W,H);
+    return;
+  }
+  const preset=BG_PRESETS[state.bg.index||0]||BG_PRESETS[0];
+  if(preset.type==='solid'){ ctx.fillStyle=preset.colors[0]; ctx.fillRect(0,0,W,H); }
+  else{
+    const g=ctx.createLinearGradient(0,0,W*0.3,H);
+    g.addColorStop(0,preset.colors[0]); g.addColorStop(1,preset.colors[1]);
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  }
+}
+function isLightBg(){ const p=BG_PRESETS[state.bg.index||0]; return state.bg.type!=='cover' && p && p.name==='纯白'; }
+function drawFrame(tGlobal){
+  const canvas=$('preview'); const ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height;
+  drawBackground(ctx,W,H);
+  const light=isLightBg();
+  const main=light?'#191919':'#ffffff', dim=light?'rgba(25,25,25,0.55)':'rgba(255,255,255,0.55)', accent='#ffb020';
+  const quotes=state.drawQuotes||selectedQuotes();
+  ctx.textAlign='center';
+  if(!quotes.length){
+    ctx.fillStyle=main; ctx.font='bold 64px sans-serif';
+    ctx.fillText('请先在第 2 步勾选金句',W/2,H/2);
+    return;
+  }
+  const tl=buildTimeline(quotes);
+  const t=Math.max(0,Math.min(tGlobal,tl.total-0.01));
+  const clip=tl.clips.find(c=>t>=c.offset && t<c.offset+c.dur)||tl.clips[tl.clips.length-1];
+  const local=t-clip.offset;
+  const q=clip.quote;
+  // 播客名 + 金句标题
+  ctx.fillStyle=dim; ctx.font='44px sans-serif';
+  ctx.fillText(state.podcastName||'播客金句',W/2,150);
+  ctx.fillStyle=main; ctx.font='bold 88px sans-serif';
+  const titleLines=wrapCanvasText(ctx,q.title||makeQuoteTitle(q.text),W-160,3);
+  titleLines.forEach((ln,i)=>ctx.fillText(ln,W/2,280+i*110));
+  // 声波
+  const waveY=760, waveH=220;
+  const peaks=state.peaks.length?state.peaks:new Array(120).fill(0.25);
+  let slice=peaks;
+  if(state.audioBuffer && state.peaks.length){
+    const a=Math.floor(q.start/state.audioBuffer.duration*peaks.length);
+    const b=Math.max(a+8,Math.ceil(q.end/state.audioBuffer.duration*peaks.length));
+    slice=peaks.slice(a,b);
+  }
+  const barW=(W-160)/slice.length;
+  slice.forEach((p,i)=>{
+    const h=Math.max(10,p*waveH);
+    const x=80+i*barW;
+    ctx.fillStyle=(i/slice.length<=local/clip.dur)?accent:(light?'rgba(25,25,25,0.25)':'rgba(255,255,255,0.28)');
+    ctx.fillRect(x,waveY-h/2,Math.max(3,barW*0.55),h);
+  });
+  // 逐句字幕：上一句/当前句高亮/下一句
+  const cues=clip.cues;
+  let ci=cues.findIndex(c=>local>=c.start && local<c.end);
+  if(ci<0) ci=cues.length-1;
+  ctx.font='40px sans-serif'; ctx.fillStyle=dim;
+  if(ci>0) wrapCueChunks(cues[ci-1].text).forEach((lines,j)=>lines.forEach((ln,k)=>ctx.fillText(ln,W/2,1060+(j*2+k)*50)));
+  const cur=cues[ci];
+  if(cur){
+    const lines=wrapCueChunks(cur.text)[0]||[cur.text];
+    ctx.font='bold 72px sans-serif';
+    lines.forEach((ln,k)=>{
+      const y=1240+k*96;
+      const w=ctx.measureText(ln).width;
+      ctx.fillStyle='rgba(255,176,32,0.92)';
+      ctx.fillRect(W/2-w/2-22,y-72,w+44,92);
+      ctx.fillStyle='#1a1400';
+      ctx.fillText(ln,W/2,y);
+    });
+  }
+  ctx.font='40px sans-serif'; ctx.fillStyle=dim;
+  if(ci<cues.length-1) wrapCueChunks(cues[ci+1].text).forEach((lines,j)=>lines.forEach((ln,k)=>ctx.fillText(ln,W/2,1500+(j*2+k)*50)));
+  // 进度条 + 页脚
+  ctx.fillStyle=light?'rgba(25,25,25,0.2)':'rgba(255,255,255,0.22)';
+  ctx.fillRect(80,H-170,W-160,10);
+  ctx.fillStyle=accent;
+  ctx.fillRect(80,H-170,(W-160)*(tl.total?t/tl.total:0),10);
+  ctx.fillStyle=dim; ctx.font='36px sans-serif';
+  ctx.fillText((state.title?state.title.slice(0,24)+' · ':'')+'不会代码，也能做产品',W/2,H-100);
+}
+function renderBgSwatches(){
+  const el=$('bgSwatches');
+  el.innerHTML=BG_PRESETS.map((p,i)=>'<div class="swatch'+((state.bg.type==='preset'&&state.bg.index===i)?' active':'')+'" title="'+esc(p.name)+'" style="background:'+(p.type==='solid'?p.colors[0]:'linear-gradient(160deg,'+p.colors[0]+','+p.colors[1]+')')+'" onclick="pickBg('+i+')"></div>').join('');
+}
+function pickBg(i){ state.bg={type:'preset',index:i}; renderBgSwatches(); drawFrame(0); saveProject(); }
+function loadCoverImage(dataUrl){
+  const img=new Image();
+  img.onload=()=>{ state.coverImage=img; state.bg={type:'cover'}; state.coverDataUrl=dataUrl; renderBgSwatches(); drawFrame(0); saveProject(); };
+  img.src=dataUrl;
+}
+async function useEpisodeCover(){
+  if(!state.coverUrl){ showErr('当前单集没有封面地址，请上传封面图。'); return; }
+  try{
+    const res=await fetch(state.coverUrl);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const blob=await res.blob();
+    const reader=new FileReader();
+    reader.onload=()=>loadCoverImage(reader.result);
+    reader.readAsDataURL(blob);
+  }catch(e){ showErr('单集封面下载失败（跨域限制），请把封面图下载后用「上传封面图」添加。'); }
+}
+function refreshExport(){
+  const qs=selectedQuotes();
+  const tl=buildTimeline(qs);
+  const mime=pickMime();
+  $('exportInfo').textContent=qs.length?('已选 '+qs.length+' 条金句，合并时长约 '+Math.round(tl.total)+' 秒。视频格式：'+(mime.includes('mp4')?'MP4':'WebM')+'（按浏览器支持自动选择）。'+(state.audioBuffer?'':'当前无音频，将导出无声视频；重新下载/上传音频后可带原声导出。')):'还没有勾选金句，请回第 2 步勾选。';
+  drawFrame(0);
+}
+
+// ===== 预览播放 =====
+function stopPreview(){
+  cancelAnimationFrame(state.previewRaf);
+  state.previewSources.forEach(s=>{ try{s.stop();}catch(e){} });
+  state.previewSources=[];
+  if(state.previewCtx){ state.previewCtx.close().catch(()=>{}); state.previewCtx=null; }
+}
+function playPreview(){
+  const qs=selectedQuotes();
+  if(!qs.length){ showErr('请先勾选金句。'); return; }
+  stopPreview();
+  const tl=buildTimeline(qs);
+  if(state.audioBuffer){
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    state.previewCtx=ctx;
+    const t0=ctx.currentTime+0.08;
+    state.previewStartCtx=t0;
+    for(const clip of tl.clips){
+      const src=ctx.createBufferSource(); src.buffer=state.audioBuffer; src.connect(ctx.destination);
+      src.start(t0+clip.offset, clip.quote.start, clip.dur);
+      state.previewSources.push(src);
+    }
+    const tick=()=>{
+      const t=ctx.currentTime-t0;
+      if(t>=tl.total){ drawFrame(tl.total-0.01); stopPreview(); return; }
+      drawFrame(Math.max(0,t));
+      state.previewRaf=requestAnimationFrame(tick);
+    };
+    tick();
+  } else {
+    const start=performance.now();
+    const tick=()=>{
+      const t=(performance.now()-start)/1000;
+      if(t>=tl.total){ drawFrame(tl.total-0.01); return; }
+      drawFrame(t);
+      state.previewRaf=requestAnimationFrame(tick);
+    };
+    tick();
+  }
+}
+
+// ===== 视频导出 =====
+function pickMime(){
+  const candidates=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  for(const m of candidates){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; }
+  return '';
+}
+function downloadBlob(blob,filename){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function safeFilename(s){ return String(s||'播客金句').replace(/[\\/:*?"<>|]/g,'').slice(0,40)||'播客金句'; }
+async function exportOneVideo(quotes,label){
+  state.drawQuotes=quotes;
+  const tl=buildTimeline(quotes);
+  const canvas=$('preview');
+  const mime=pickMime();
+  if(!mime) throw new Error('当前浏览器不支持 MediaRecorder 视频导出，请换 Chrome/Edge/Safari 最新版。');
+  const stream=canvas.captureStream(30);
+  let ctx=null, dest=null; const sources=[];
+  if(state.audioBuffer){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    dest=ctx.createMediaStreamDestination();
+    dest.stream.getAudioTracks().forEach(tr=>stream.addTrack(tr));
+    state.exportCtx=ctx;
+  }
+  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000});
+  state.recorder=recorder; state.exportSources=sources;
+  const chunks=[];
+  recorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  const done=new Promise(res=>{ recorder.onstop=res; });
+  recorder.start(250);
+  const t0=ctx?ctx.currentTime+0.1:0;
+  if(ctx){
+    for(const clip of tl.clips){
+      const src=ctx.createBufferSource(); src.buffer=state.audioBuffer; src.connect(dest);
+      src.start(t0+clip.offset, clip.quote.start, clip.dur);
+      sources.push(src);
+    }
+  }
+  const startWall=performance.now();
+  await new Promise(resolve=>{
+    const tick=()=>{
+      if(state.exportCancelled){ resolve(); return; }
+      const t=ctx?(ctx.currentTime-t0):(performance.now()-startWall)/1000;
+      if(t>=tl.total){ drawFrame(tl.total-0.01); resolve(); return; }
+      drawFrame(Math.max(0,t));
+      $('exportProgressFill').style.width=Math.round(Math.max(0,t)/tl.total*100)+'%';
+      $('exportProgressText').textContent='导出中'+label+'… '+Math.round(Math.max(0,t))+' / '+Math.round(tl.total)+' 秒（实时录制，请保持页面在前台）';
+      state.exportRaf=requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  cancelAnimationFrame(state.exportRaf);
+  sources.forEach(s=>{ try{s.stop();}catch(e){} });
+  if(recorder.state!=='inactive') recorder.stop();
+  await done;
+  if(ctx) await ctx.close().catch(()=>{});
+  state.drawQuotes=null;
+  if(state.exportCancelled) return null;
+  return new Blob(chunks,{type:mime.split(';')[0]});
+}
+async function exportVideo(){
+  clearErr();
+  const qs=selectedQuotes();
+  if(!qs.length){ showErr('请先勾选金句。'); return; }
+  stopPreview();
+  state.exporting=true; state.exportCancelled=false;
+  $('exportVideoBtn').disabled=true;
+  $('cancelExportBtn').classList.remove('hidden');
+  $('exportProgressWrap').style.display='block';
+  const mode=$('exportMode').value;
+  const ext=pickMime().includes('mp4')?'mp4':'webm';
+  try{
+    if(mode==='merged'){
+      const blob=await exportOneVideo(qs,'（合并）');
+      if(blob) downloadBlob(blob,safeFilename(state.title||'播客金句')+'-金句合集.'+ext);
+    } else {
+      for(let i=0;i<qs.length;i++){
+        if(state.exportCancelled) break;
+        const blob=await exportOneVideo([qs[i]],'（第 '+(i+1)+'/'+qs.length+' 条）');
+        if(blob) downloadBlob(blob,safeFilename(qs[i].title||('金句'+(i+1)))+'.'+ext);
+      }
+    }
+    if(!state.exportCancelled) toast('视频导出完成，已开始下载');
+  }catch(e){ showErr('导出失败：'+(e.message||e)); }
+  state.exporting=false;
+  $('exportVideoBtn').disabled=false;
+  $('cancelExportBtn').classList.add('hidden');
+  $('exportProgressWrap').style.display='none';
+}
+function cancelExport(){
+  state.exportCancelled=true;
+  state.exportSources.forEach(s=>{ try{s.stop();}catch(e){} });
+  if(state.recorder && state.recorder.state!=='inactive') state.recorder.stop();
+  toast('已取消导出');
+}
+
+// ===== 字幕导出 =====
+function downloadSubs(kind,format){
+  let cues=[];
+  if(kind==='clip'){
+    const qs=selectedQuotes();
+    if(!qs.length){ showErr('请先勾选金句。'); return; }
+    const tl=buildTimeline(qs);
+    for(const clip of tl.clips){ for(const c of clip.cues) cues.push({start:+(c.start+clip.offset).toFixed(2),end:+(c.end+clip.offset).toFixed(2),text:c.text}); }
+  } else {
+    if(!state.segments.length){ showErr('还没有转写，无法导出全文字幕。'); return; }
+    for(const seg of state.segments){
+      for(const s of splitSegmentToSentences(seg)) cues.push(...textToCues(s.text,s.start,s.end));
+    }
+  }
+  if(!cues.length){ showErr('没有可导出的字幕。'); return; }
+  const text=buildSubtitleText(cues,format);
+  downloadBlob(new Blob([text],{type:'text/plain;charset=utf-8'}),safeFilename(state.title||'播客')+(kind==='clip'?'-片段字幕':'-全文字幕')+'.'+format);
+  toast('字幕已导出（'+cues.length+' 条）');
+}
+
+// ===== 初始化 =====
+$('coverInput').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const reader=new FileReader();
+  reader.onload=()=>loadCoverImage(reader.result);
+  reader.readAsDataURL(f);
+});
+$('exportMode').addEventListener('change',refreshExport);
+renderBgSwatches();
+loadProject();
+if(state.coverDataUrl) loadCoverImage(state.coverDataUrl);
+renderSegments(); renderQuotes();
+drawFrame(0);
+</script>
+</body>
+</html>

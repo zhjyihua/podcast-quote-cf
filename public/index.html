@@ -598,16 +598,66 @@ function clearProject(){
 }
 
 // ===== 链接解析 =====
+function parseXyzClient(html,pageUrl){
+  const m=html.match(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+  let pp=null;
+  if(m){ try{ pp=JSON.parse(m[1])?.props?.pageProps||null; }catch(e){} }
+  const dur=v=>{ if(v==null) return null; if(typeof v==='number') return v>100000? Math.round(v/1000):v; const n=parseInt(v,10); return isNaN(n)?null:(n>100000?Math.round(n/1000):n); };
+  const ep=pp&&pp.episode;
+  if(ep){
+    const audioUrl=(ep.media&&ep.media.source&&ep.media.source.url)||(ep.enclosure&&ep.enclosure.url)||ep.mediaUrl||'';
+    const pod=ep.podcast||{};
+    if(audioUrl) return {ok:true,type:'episode',source:'xiaoyuzhou',title:ep.title||'未命名单集',podcastName:pod.title||'',coverUrl:(ep.image&&ep.image.picUrl)||(pod.image&&pod.image.picUrl)||'',durationSec:dur(ep.duration),audioUrl,pageUrl};
+    throw new Error('小宇宙单集页已打开，但未找到音频地址：该单集可能是付费/私密内容。');
+  }
+  const pod=pp&&pp.podcast;
+  if(pod){
+    const eps=Array.isArray(pp.episodes)?pp.episodes:(Array.isArray(pod.episodes)?pod.episodes:[]);
+    const list=eps.slice(0,15).map(e=>({title:e.title||'未命名单集',audioUrl:'',pageUrl:e.eid?('https://www.xiaoyuzhoufm.com/episode/'+e.eid):'',durationSec:dur(e.duration),pubDate:e.pubDate||'',coverUrl:(e.image&&e.image.picUrl)||(pod.image&&pod.image.picUrl)||'',needsResolve:true})).filter(e=>e.pageUrl);
+    if(list.length) return {ok:true,type:'list',source:'xiaoyuzhou',podcastName:pod.title||'',coverUrl:(pod.image&&pod.image.picUrl)||'',episodes:list,pageUrl};
+    throw new Error('这是小宇宙播客主页，未能列出单集。请粘贴具体单集链接。');
+  }
+  const cdn=html.match(/https:\/\/media\.xyzcdn\.net\/[^"'\\ ]+\.(?:m4a|mp3)/i);
+  if(cdn){
+    const og=html.match(/property=["']og:title["'][^>]*content=["']([^"']*)["']/i);
+    return {ok:true,type:'episode',source:'xiaoyuzhou',title:og?og[1]:'小宇宙单集',podcastName:'',coverUrl:'',durationSec:null,audioUrl:cdn[0],pageUrl};
+  }
+  throw new Error('未能从小宇宙页面解析出音频：链接可能已失效或单集已下架。');
+}
+async function clientResolveXyz(url){
+  const enc=encodeURIComponent(url);
+  const tries=[
+    {u:'https://r.jina.ai/'+url, h:{'x-respond-with':'html'}},
+    {u:'https://api.allorigins.win/raw?url='+enc, h:{}},
+    {u:'https://api.allorigins.win/get?url='+enc, h:{}, json:true},
+    {u:'https://r.jina.ai/'+url, h:{'x-respond-with':'html'}},
+  ];
+  let lastErr=null;
+  for(const t of tries){
+    try{
+      const r=await fetch(t.u,{headers:t.h});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      let text=await r.text();
+      if(t.json){ try{ const j=JSON.parse(text); if(j&&j.contents) text=j.contents; }catch(e){} }
+      return parseXyzClient(text,url);
+    }catch(e){ lastErr=e; }
+  }
+  throw lastErr||new Error('本机解析也失败了');
+}
+function resolveCacheGet(url){
+  try{ const c=JSON.parse(localStorage.getItem('pq-resolve-cache')||'{}'); const v=c[url]; if(v && Date.now()-v.t<7*864e5) return v.data; }catch(e){}
+  return null;
+}
+function resolveCacheSet(url,data){
+  try{ const c=JSON.parse(localStorage.getItem('pq-resolve-cache')||'{}'); c[url]={t:Date.now(),data}; localStorage.setItem('pq-resolve-cache',JSON.stringify(c)); }catch(e){}
+}
 async function resolveLink(){
   clearErr();
   const url=$('linkInput').value.trim();
   if(!url){ showErr('请先粘贴链接。'); return; }
   $('resolveBtn').disabled=true; $('resolveBtn').textContent='解析中…';
   $('episodeList').innerHTML=''; $('episodeCard').classList.add('hidden');
-  try{
-    const res=await fetch('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
-    const data=await res.json();
-    if(!data.ok) throw new Error(data.message||'解析失败，请检查链接。');
+  const applyData=data=>{
     state.sourceUrl=url;
     if(data.type==='list'){
       state.podcastName=data.podcastName||''; state.coverUrl=data.coverUrl||'';
@@ -617,8 +667,33 @@ async function resolveLink(){
       setEpisode(data);
     }
     saveProject();
-  }catch(e){ showErr(e.message||'解析失败，请检查链接后重试。'); }
-  $('resolveBtn').disabled=false; $('resolveBtn').textContent='解析链接';
+  };
+  try{
+    const cached=resolveCacheGet(url);
+    if(cached){ applyData(cached); return; }
+    const res=await fetch('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    const data=await res.json();
+    if(!data.ok) throw new Error(data.message||'解析失败，请检查链接。');
+    resolveCacheSet(url,data);
+    applyData(data);
+  }catch(e){
+    const isXyz=/xiaoyuzhoufm\.com|xyzfm\.link/i.test(url);
+    if(isXyz){
+      $('resolveBtn').textContent='通道繁忙，本机重试中…';
+      try{
+        const data=await clientResolveXyz(url);
+        resolveCacheSet(url,data);
+        applyData(data);
+        toast('已通过本机网络解析成功');
+      }catch(e2){
+        showErr('解析失败：服务器与本机通道都被小宇宙限流（HTTP 429）。等几分钟再点「解析链接」通常就能过；也可以先把音频下载到手机，用「上传音频」导入。');
+      }
+    } else {
+      showErr(e.message||'解析失败，请检查链接后重试。');
+    }
+  } finally {
+    $('resolveBtn').disabled=false; $('resolveBtn').textContent='解析链接';
+  }
 }
 function renderEpisodeList(data){
   const el=$('episodeList');

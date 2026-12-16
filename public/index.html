@@ -122,12 +122,19 @@ summary{cursor:pointer;color:var(--accent);font-size:14px}
 <h3>音频已就绪</h3>
 <audio id="audioPlayer" controls preload="metadata"></audio>
 <p class="muted" id="audioInfo"></p>
+<label class="muted">转写方式</label>
+<select id="transcribeMode" onchange="onModeChange()">
+<option value="server" selected>服务器转写（推荐，免下载模型，手机可用）</option>
+<option value="browser">浏览器转写（本地模型，首次需下载）</option>
+</select>
+<div id="modelRow" class="hidden">
 <label class="muted">转写模型（首次使用需下载模型，之后浏览器会缓存）</label>
 <select id="modelSelect">
 <option value="onnx-community/whisper-tiny">极速 tiny（约 40MB，中文准确率一般）</option>
 <option value="onnx-community/whisper-base" selected>推荐 base（约 80MB）</option>
 <option value="onnx-community/whisper-small">精准 small（约 250MB，手机慎选）</option>
 </select>
+</div>
 <button class="btn" id="transcribeBtn" onclick="startTranscribe()">开始转写并提取金句</button>
 <button class="btn danger hidden" id="cancelTranscribeBtn" onclick="cancelTranscribe()">取消转写</button>
 </div>
@@ -815,12 +822,66 @@ async function audioTo16kMono(){
   const rendered=await off.startRendering();
   return rendered.getChannelData(0).slice();
 }
+function onModeChange(){ $('modelRow').classList.toggle('hidden', $('transcribeMode').value!=='browser'); }
+function encodeWav16k(pcm){
+  const n=pcm.length, buf=new ArrayBuffer(44+n*2), v=new DataView(buf);
+  const wstr=(o,s)=>{ for(let i=0;i<s.length;i++) v.setUint8(o+i,s.charCodeAt(i)); };
+  wstr(0,'RIFF'); v.setUint32(4,36+n*2,true); wstr(8,'WAVE'); wstr(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,16000,true); v.setUint32(28,32000,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  wstr(36,'data'); v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){ const s=Math.max(-1,Math.min(1,pcm[i])); v.setInt16(44+i*2, s<0? s*0x8000 : s*0x7FFF, true); }
+  return new Blob([buf],{type:'audio/wav'});
+}
+async function serverTranscribe(){
+  setProgress(5,'解码并重采样音频…',false);
+  const pcm=await audioTo16kMono();
+  const BLOCK=240*16000;
+  const totalBlocks=Math.max(1,Math.ceil(pcm.length/BLOCK));
+  const all=[];
+  for(let b=0;b<totalBlocks;b++){
+    if(state.transcribeCancelled) throw new Error('__cancelled__');
+    const slice=pcm.slice(b*BLOCK,(b+1)*BLOCK);
+    const offset=b*240;
+    setProgress(5+Math.round(b/totalBlocks*93),'服务器转写中… 第 '+(b+1)+' / '+totalBlocks+' 段（'+fmtTime(offset)+' 起）',false);
+    const wav=encodeWav16k(slice);
+    const r=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok) throw new Error(j.message||('服务器转写请求失败（HTTP '+r.status+'）'));
+    for(const s of (j.segments||[])){
+      const start=offset+(+s.start||0);
+      const end=s.end> s.start? offset+(+s.end) : offset+slice.length/16000;
+      all.push({start,end,text:String(s.text||'').trim()});
+    }
+  }
+  return all.filter(c=>c.text);
+}
 async function startTranscribe(){
   clearErr();
   if(!state.audioBuffer){ showErr('音频尚未解码完成，请先下载/上传音频。'); return; }
   state.transcribeCancelled=false;
   $('transcribeBtn').disabled=true;
   $('cancelTranscribeBtn').classList.remove('hidden');
+  if($('transcribeMode').value==='server'){
+    try{
+      const all=await serverTranscribe();
+      if(state.transcribeCancelled) throw new Error('__cancelled__');
+      if(!all.length) throw new Error('服务器转写没有产出文本，可能是音频太短或未识别出语音。');
+      state.segments=all.map(c=>({start:+c.start.toFixed(2),end:+c.end.toFixed(2),text:c.text}));
+      setProgress(100,'转写完成，正在提取金句…',false);
+      autoExtractAndJump('转写');
+    }catch(e){
+      if(e.message==='__cancelled__' || state.transcribeCancelled) toast('已取消转写');
+      else { showErr('服务器转写失败：'+(e.message||e)+'。已自动切换浏览器转写重试。'); await browserTranscribe(); }
+    }
+    $('transcribeBtn').disabled=false;
+    $('cancelTranscribeBtn').classList.add('hidden');
+    hideProgress();
+    return;
+  }
+  await browserTranscribe();
+}
+async function browserTranscribe(){
   const model=$('modelSelect').value;
   const worker=ensureWorker();
   setProgress(2,'加载转写模型（首次需下载，请耐心等待）…',false);

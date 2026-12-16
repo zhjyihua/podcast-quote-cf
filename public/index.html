@@ -212,7 +212,6 @@ summary{cursor:pointer;color:var(--accent);font-size:14px}
 <span class="muted">项目（标题、转写、金句选择、背景、来源链接）会自动保存在本机浏览器，音频本体不保存，重开后需重新下载/上传。</span>
 </div>
 
-<footer>不会代码，也能做产品</footer>
 </div>
 <div class="toast" id="toast"></div>
 <script>
@@ -845,7 +844,8 @@ async function serverTranscribe(){
     const offset=b*240;
     setProgress(5+Math.round(b/totalBlocks*93),'服务器转写中… 第 '+(b+1)+' / '+totalBlocks+' 段（'+fmtTime(offset)+' 起）',false);
     const wav=encodeWav16k(slice);
-    const r=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
+    state.transcribeAbort=new AbortController();
+    const r=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav,signal:state.transcribeAbort.signal});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.ok) throw new Error(j.message||('服务器转写请求失败（HTTP '+r.status+'）'));
     for(const s of (j.segments||[])){
@@ -871,7 +871,7 @@ async function startTranscribe(){
       setProgress(100,'转写完成，正在提取金句…',false);
       autoExtractAndJump('转写');
     }catch(e){
-      if(e.message==='__cancelled__' || state.transcribeCancelled) toast('已取消转写');
+      if(e.message==='__cancelled__' || e.name==='AbortError' || state.transcribeCancelled) toast('已取消转写');
       else { showErr('服务器转写失败：'+(e.message||e)+'。已自动切换浏览器转写重试。'); await browserTranscribe(); }
     }
     $('transcribeBtn').disabled=false;
@@ -933,7 +933,12 @@ async function browserTranscribe(){
 }
 function cancelTranscribe(){
   state.transcribeCancelled=true;
+  if(state.transcribeAbort){ try{ state.transcribeAbort.abort(); }catch(e){} state.transcribeAbort=null; }
   if(state.transcribeWorker){ state.transcribeWorker.terminate(); state.transcribeWorker=null; }
+  $('transcribeBtn').disabled=false;
+  $('cancelTranscribeBtn').classList.add('hidden');
+  hideProgress();
+  toast('已取消转写');
 }
 
 // ===== 自动提取金句并跳转（关键行为） =====
@@ -1130,7 +1135,7 @@ function drawFrame(tGlobal){
   ctx.fillStyle=accent;
   ctx.fillRect(80,H-170,(W-160)*(tl.total?t/tl.total:0),10);
   ctx.fillStyle=dim; ctx.font='36px sans-serif';
-  ctx.fillText((state.title?state.title.slice(0,24)+' · ':'')+'不会代码，也能做产品',W/2,H-100);
+  ctx.fillText(state.title?state.title.slice(0,24):'',W/2,H-100);
 }
 function renderBgSwatches(){
   const el=$('bgSwatches');

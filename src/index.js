@@ -501,6 +501,49 @@ function parseTotalLength(headers) {
   return cl ? +cl : null;
 }
 
+// ---------- /api/transcribe ----------
+// POST raw 16kHz mono WAV bytes (one slice, <= ~6 min). Returns timestamped
+// segments via Workers AI Whisper. The browser slices long episodes itself,
+// so this endpoint never fetches URLs (no SSRF surface).
+const MAX_TRANSCRIBE_BYTES = 12 * 1024 * 1024;
+function toBase64(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+async function handleTranscribe(req, env) {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  const jfail = (status, code, message) => json({ ok: false, error: code, message }, status, cors);
+  if (!env.AI) return jfail(503, 'ai_unavailable', '服务器转写暂未启用，请改用浏览器转写。');
+  if (rateLimited('transcribe', clientIp(req), 40, 60000)) return jfail(429, 'rate_limited', '请求太频繁，请稍后再试。');
+  const buf = new Uint8Array(await req.arrayBuffer());
+  if (!buf.length) return jfail(400, 'empty', '没有收到音频数据。');
+  if (buf.length > MAX_TRANSCRIBE_BYTES) return jfail(413, 'too_large', '音频分片过大，请缩短分片后重试。');
+  const b64 = toBase64(buf);
+  let out = null;
+  let lastErr = '';
+  for (const model of ['@cf/openai/whisper-large-v3-turbo', '@cf/openai/whisper']) {
+    try {
+      out = await env.AI.run(model, { audio: b64 });
+      if (out) break;
+    } catch (e) {
+      lastErr = String((e && e.message) || e);
+    }
+  }
+  if (!out) return jfail(502, 'transcribe_failed', '服务器转写失败：' + lastErr.slice(0, 200));
+  let segments = [];
+  if (Array.isArray(out.segments) && out.segments.length) {
+    segments = out.segments
+      .map((s) => ({ start: +(s.start || 0), end: +(s.end != null ? s.end : (s.start || 0) + 5), text: String(s.text || '').trim() }))
+      .filter((s) => s.text);
+  } else if (out.text && String(out.text).trim()) {
+    segments = [{ start: 0, end: 0, text: String(out.text).trim() }];
+  }
+  return json({ ok: true, segments, text: String(out.text || '') }, 200, cors);
+}
+
 // ---------- router ----------
 export default {
   async fetch(req, env) {
@@ -508,6 +551,7 @@ export default {
     if (url.pathname === '/api/health') return json({ ok: true, service: 'podcast-quote-tool' });
     if (url.pathname === '/api/resolve' && (req.method === 'GET' || req.method === 'POST')) return handleResolve(req, url);
     if (url.pathname === '/api/audio' && (req.method === 'GET' || req.method === 'HEAD')) return handleAudio(req, url);
+    if (url.pathname === '/api/transcribe' && (req.method === 'POST' || req.method === 'OPTIONS')) return handleTranscribe(req, env);
     if (url.pathname.startsWith('/api/')) return fail(404, 'not_found', '接口不存在。');
     if (env.ASSETS) return env.ASSETS.fetch(req);
     return new Response('Not found', { status: 404 });

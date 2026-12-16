@@ -382,29 +382,50 @@ async function handleResolve(req, url) {
         'Sec-Fetch-Site': 'same-origin',
         'Upgrade-Insecure-Requests': '1',
       };
+      const cacheKey = new Request('https://cache.podcast-quote/resolve?u=' + encodeURIComponent(u.toString()));
+      try {
+        const hit = await caches.default.match(cacheKey);
+        if (hit) return json(await hit.json());
+      } catch { /* cache is best-effort */ }
+      const storeCache = async (data) => {
+        try {
+          await caches.default.put(cacheKey, new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=21600' } }));
+        } catch { /* ignore */ }
+      };
       try {
         const { text } = await fetchTextLimited(u.toString(), XYZ_HEADERS);
-        return json(parseXiaoyuzhou(text, u.toString()));
+        const data = parseXiaoyuzhou(text, u.toString());
+        await storeCache(data);
+        return json(data);
       } catch (e) {
         if (e && e.code === 'upstream_error') {
-          // Xiaoyuzhou's WAF 403s datacenter IPs. Fall back to public fetch
-          // proxies that retrieve the page from their own network:
-          // AllOrigins first (returns raw HTML incl. __NEXT_DATA__), then
-          // the r.jina.ai reader (rate-limited but a useful second chance).
+          // Xiaoyuzhou's WAF blocks/rate-limits datacenter IPs. Fall back to
+          // public fetch proxies (their networks differ), two rounds with a
+          // pause because 429/522 from these proxies is usually transient.
+          // The frontend also retries from the user's own network.
           const proxies = [
-            `https://api.allorigins.win/raw?url=${encodeURIComponent(u.toString())}`,
-            `https://r.jina.ai/${u.toString()}`,
+            { u: `https://api.allorigins.win/raw?url=${encodeURIComponent(u.toString())}` },
+            { u: `https://r.jina.ai/${u.toString()}`, jina: true },
+            { u: `https://api.allorigins.win/get?url=${encodeURIComponent(u.toString())}`, json: true },
           ];
           let lastErr = e;
-          for (const p of proxies) {
-            try {
-              const headers = p.includes('r.jina.ai')
-                ? { 'User-Agent': DESKTOP_UA, 'x-respond-with': 'html' }
-                : { 'User-Agent': DESKTOP_UA };
-              const { text } = await fetchTextLimited(p, headers);
-              return json(parseXiaoyuzhou(text, u.toString()));
-            } catch (pe) {
-              lastErr = pe;
+          for (let round = 0; round < 2; round++) {
+            if (round > 0) await new Promise((r) => setTimeout(r, 1500));
+            for (const p of proxies) {
+              try {
+                const headers = p.jina
+                  ? { 'User-Agent': DESKTOP_UA, 'x-respond-with': 'html' }
+                  : { 'User-Agent': DESKTOP_UA };
+                let { text } = await fetchTextLimited(p.u, headers);
+                if (p.json) {
+                  try { const j = JSON.parse(text); if (j && j.contents) text = j.contents; } catch { /* keep raw */ }
+                }
+                const data = parseXiaoyuzhou(text, u.toString());
+                await storeCache(data);
+                return json(data);
+              } catch (pe) {
+                lastErr = pe;
+              }
             }
           }
           throw lastErr;

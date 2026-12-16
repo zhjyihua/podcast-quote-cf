@@ -1143,6 +1143,22 @@ function drawBackground(ctx,W,H){
   }
 }
 function isLightBg(){ const p=BG_PRESETS[state.bg.index||0]; return state.bg.type!=='cover' && p && p.name==='纯白'; }
+// 绘制层过滤：去掉集数标签（E88 / EP88 / 第88集 等）与播客名，只影响视频画面，不改用户编辑的文本
+function stripEpisodeLabels(s){
+  let t=String(s||'');
+  if(state.podcastName) t=t.split(state.podcastName).join('');
+  t=t.replace(/\bS\d{1,2}E\d{1,3}\b/gi,'');
+  t=t.replace(/\bEP\.?\s*\d{1,4}\b/gi,'');
+  t=t.replace(/\bE\d{1,4}\b/gi,'');
+  t=t.replace(/第\s*\d{1,4}\s*[集期回话]/g,'');
+  t=t.replace(/\b(?:No|Vol)\.?\s*\d{1,4}\b/gi,'');
+  t=t.replace(/#\s*\d{1,4}\b/g,'');
+  t=t.replace(/[\[【（(]\s*[\]】）)]/g,'');
+  t=t.replace(/([·|｜:：\-—–_\/\\])\s*([·|｜:：\-—–_\/\\])/g,'$1');
+  t=t.replace(/\s{2,}/g,' ');
+  t=t.replace(/^[\s·|｜:：\-—–_\/\\]+/,'').replace(/[\s·|｜:：\-—–_\/\\]+$/,'');
+  return t.trim();
+}
 function drawFrame(tGlobal){
   const canvas=$('preview'); const ctx=canvas.getContext('2d');
   const W=canvas.width,H=canvas.height;
@@ -1161,11 +1177,9 @@ function drawFrame(tGlobal){
   const clip=tl.clips.find(c=>t>=c.offset && t<c.offset+c.dur)||tl.clips[tl.clips.length-1];
   const local=t-clip.offset;
   const q=clip.quote;
-  // 播客名 + 金句标题
-  ctx.fillStyle=dim; ctx.font='44px sans-serif';
-  ctx.fillText(state.podcastName||'播客金句',W/2,150);
+  // 金句标题（导出/预览画面不画播客名；标题中的集数标签在绘制时去除，不改原文）
   ctx.fillStyle=main; ctx.font='bold 88px sans-serif';
-  const titleLines=wrapCanvasText(ctx,q.title||makeQuoteTitle(q.text),W-160,3);
+  const titleLines=wrapCanvasText(ctx,stripEpisodeLabels(q.title||makeQuoteTitle(q.text)),W-160,3);
   titleLines.forEach((ln,i)=>ctx.fillText(ln,W/2,280+i*110));
   // 声波
   const waveY=760, waveH=220;
@@ -1210,7 +1224,8 @@ function drawFrame(tGlobal){
   ctx.fillStyle=accent;
   ctx.fillRect(80,H-170,(W-160)*(tl.total?t/tl.total:0),10);
   ctx.fillStyle=dim; ctx.font='36px sans-serif';
-  ctx.fillText(state.title?state.title.slice(0,24):'',W/2,H-100);
+  const footerTitle=stripEpisodeLabels(state.title||'');
+  if(footerTitle) ctx.fillText(footerTitle.slice(0,24),W/2,H-100);
 }
 function renderBgSwatches(){
   const el=$('bgSwatches');
